@@ -330,6 +330,7 @@ h1 {
 }
 
 .card {
+  position: relative;
   width: 100%;
   padding: 0;
   display: flex;
@@ -407,4 +408,123 @@ h1 {
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   }
+}
+
+/* ── series bar ──────────────────────────────────────── */
+
+.series {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 0 2px;
+}
+
+.game-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+.game-pill.is-done {
+  color: #9fb389;
+  border-color: #35452c;
+  background: rgba(90, 120, 60, 0.12);
+}
+
+.game-pill.is-now {
+  color: var(--text);
+  border-color: var(--gold);
+  background: rgba(200, 170, 110, 0.12);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.toggle input {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.toggle.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.toggle.is-locked input {
+  cursor: not-allowed;
+}
+
+.pool-count {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-count strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.link {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--dim);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+.btn-primary {
+  border-color: var(--gold);
+  background: rgba(200, 170, 110, 0.16);
+  color: #f0e3c4;
+}
+
+/* ── locked champion cards ───────────────────────────── */
+
+.card.is-locked {
+  opacity: 0.2;
+  filter: grayscale(1);
+}
+
+.lock {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #e0cba6;
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(224, 203, 166, 0.25);
 }

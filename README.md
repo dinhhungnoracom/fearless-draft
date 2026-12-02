@@ -8,20 +8,24 @@ Built for the **Cloud9 × JetBrains "Sky's The Limit" 2026** hackathon, Category
 
 ## Status
 
-Day 2 of the sprint. The draft core works: the standard 20-step competitive
-order (6 bans, 6 picks, 4 bans, 4 picks), click a champion to apply the current
-action, undo one step or reset the whole draft. 10 unit tests cover the order,
-turn assignment, duplicate and lockout refusals, undo and series lockout.
+Day 3 of the sprint. A full series works: play a game through the 20-step
+competitive order, start the next game and everything picked earlier is locked.
+**Hard Fearless** also locks champions that were banned. The series bar shows the
+games played, how many champions are locked and how many are still draftable.
 
-Next: fearless lockout across a BO3/BO5 series, player pools, share links and
-PNG export — see [`../ke-hoach-7-ngay.md`](../ke-hoach-7-ngay.md).
+18 unit tests cover the draft order, turn assignment, duplicate and lockout
+refusals, undo, series recording and the difference between fearless and hard
+fearless.
+
+Next: player pools, share links and PNG export — see
+[`../ke-hoach-7-ngay.md`](../ke-hoach-7-ngay.md).
 
 ## Run
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # vitest, 10 tests on the draft state machine
+npm test         # vitest, 18 tests on the draft and series logic
 npm run build    # type-check + production build
 npm run preview  # serve the build on :4173
 ```

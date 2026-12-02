@@ -8,8 +8,19 @@ import {
   draftComplete,
   teamCounts,
   undo,
+  type Draft,
   type Side,
 } from './lib/draft'
+import {
+  MAX_GAMES,
+  createSeries,
+  gameNumber,
+  recordGame,
+  remainingChampions,
+  seriesLockedChampions,
+  startGame,
+  type Series,
+} from './lib/series'
 import './App.css'
 
 export type Champion = {
@@ -22,22 +33,30 @@ export type Champion = {
 
 const CHAMPIONS = champions as Champion[]
 const BY_ID = new Map(CHAMPIONS.map((c) => [c.id, c]))
+const ALL_IDS = CHAMPIONS.map((c) => c.id)
 const CDN = `https://ddragon.leagueoflegends.com/cdn/${patch.version}`
 
 const SIDE_LABEL: Record<Side, string> = { blue: 'Blue side', red: 'Red side' }
 
 function App() {
-  const [draft, setDraft] = useState(() => createDraft())
+  const [series, setSeries] = useState<Series>(() => createSeries())
+  const [draft, setDraft] = useState<Draft>(() => createDraft())
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const step = currentStep(draft)
   const counts = teamCounts(draft)
+  const locked = useMemo(() => seriesLockedChampions(series), [series])
   const used = useMemo(
     () => new Set(draft.entries.map((e) => e.championId)),
     [draft.entries],
   )
+  const usedList = useMemo(() => [...used], [used])
+  const available = remainingChampions(series, ALL_IDS, usedList).length
+  const finished = draftComplete(draft)
+  const currentGame = gameNumber(series)
+  const inProgress = draft.entries.length > 0
 
   const tags = useMemo(() => {
     const c = new Map<string, number>()
@@ -56,6 +75,10 @@ function App() {
 
   function pick(championId: string) {
     if (!step) return
+    if (locked.has(championId)) {
+      setError(`${BY_ID.get(championId)?.name ?? championId} was picked in an earlier game.`)
+      return
+    }
     if (used.has(championId)) {
       setError(`${BY_ID.get(championId)?.name ?? championId} is already used in this game.`)
       return
@@ -75,8 +98,28 @@ function App() {
     setError(null)
   }
 
-  function reset() {
-    setDraft(createDraft())
+  function nextGame() {
+    try {
+      const next = recordGame(series, draft)
+      setSeries(next)
+      setDraft(startGame(next))
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  function setHardMode(hardMode: boolean) {
+    const next = { ...series, hardMode }
+    setSeries(next)
+    setDraft(startGame(next))
+    setError(null)
+  }
+
+  function resetSeries() {
+    const next = createSeries()
+    setSeries(next)
+    setDraft(startGame(next))
     setError(null)
   }
 
@@ -88,7 +131,10 @@ function App() {
           <div>
             <h1>Fearless Draft</h1>
             <p className="sub">
-              Game 1 · patch {patch.version} · {patch.count} champions
+              Game {currentGame} of {MAX_GAMES} · patch {patch.version} ·{' '}
+              {series.games.length
+                ? `${locked.size} locked from ${series.games.length} game${series.games.length > 1 ? 's' : ''}`
+                : 'nothing locked yet'}
             </p>
           </div>
         </div>
@@ -99,11 +145,43 @@ function App() {
           <button type="button" className="btn" onClick={back} disabled={!draft.entries.length}>
             Undo
           </button>
-          <button type="button" className="btn" onClick={reset} disabled={!draft.entries.length}>
-            Reset
+          <button
+            type="button"
+            className={finished ? 'btn btn-primary' : 'btn'}
+            onClick={nextGame}
+            disabled={!finished}
+          >
+            {finished ? `Start game ${currentGame + 1}` : 'Next game'}
           </button>
         </div>
       </header>
+
+      <div className="series">
+        {series.games.map((g, i) => (
+          <span key={i} className="game-pill is-done" title={`${g.picks.length} picks · ${g.bans.length} bans`}>
+            G{i + 1} ✓
+          </span>
+        ))}
+        <span className={finished ? 'game-pill is-done' : 'game-pill is-now'}>
+          G{currentGame}
+          {finished ? ' ✓' : ' now'}
+        </span>
+        <label className={inProgress ? 'toggle is-locked' : 'toggle'}>
+          <input
+            type="checkbox"
+            checked={series.hardMode}
+            disabled={inProgress}
+            onChange={(e) => setHardMode(e.target.checked)}
+          />
+          <span>Hard Fearless</span>
+        </label>
+        <span className="pool-count">
+          <strong>{available}</strong> champions draftable
+        </span>
+        <button type="button" className="link" onClick={resetSeries}>
+          Reset series
+        </button>
+      </div>
 
       <section className="board" aria-label="Draft board">
         {(['blue', 'red'] as const).map((side) => (
@@ -163,7 +241,7 @@ function App() {
             </span>
           </>
         ) : (
-          <span>Draft complete — both teams are locked in.</span>
+          <span>Game {currentGame} complete — start game {currentGame + 1} to continue the series.</span>
         )}
         {error && <span className="err">{error}</span>}
       </div>
@@ -202,17 +280,26 @@ function App() {
       {filtered.length === 0 ? (
         <p className="empty">No champion matches “{query}”.</p>
       ) : (
-        <ul className={draftComplete(draft) ? 'grid is-done' : 'grid'}>
+        <ul className="grid">
           {filtered.map((c) => {
             const isUsed = used.has(c.id)
+            const isLocked = locked.has(c.id)
             return (
               <li key={c.key}>
                 <button
                   type="button"
-                  className={isUsed ? 'card is-used' : 'card'}
+                  className={
+                    isLocked ? 'card is-locked' : isUsed ? 'card is-used' : 'card'
+                  }
                   onClick={() => pick(c.id)}
-                  disabled={isUsed || !step}
-                  title={c.title}
+                  disabled={isUsed || isLocked || !step}
+                  title={
+                    isLocked
+                      ? 'Picked in an earlier game of this series'
+                      : isUsed
+                        ? 'Already used in this game'
+                        : c.title
+                  }
                 >
                   <img
                     src={`${CDN}/img/champion/${c.id}.png`}
@@ -223,6 +310,7 @@ function App() {
                     decoding="async"
                   />
                   <span className="name">{c.name}</span>
+                  {isLocked && <span className="lock">locked</span>}
                 </button>
               </li>
             )

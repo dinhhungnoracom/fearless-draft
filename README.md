@@ -46,10 +46,11 @@ npm run lint    # Run oxlint
 
 ```text
 .
-├── src/lib/   Draft and series rules, player pools, share-link encoding, summary card
-├── src/data/  Champion list and its Data Dragon patch
-├── test/      Unit tests for the modules in src/lib/
-└── scripts/   Champion data importer and written development specs
+├── docs/assets/  Screenshots and the demo GIF used by this README
+├── src/lib/      Draft and series rules, player pools, share-link encoding, summary card
+├── src/data/     Champion list and its Data Dragon patch
+├── test/         Unit tests for the modules in src/lib/
+└── scripts/      Champion data importer and written development specs
 ```
 
 ## Champion data

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import champions from './data/champions.json'
 import patch from './data/patch.json'
 import {
@@ -75,6 +75,26 @@ function App() {
   const [error, setError] = useState<string | null>(null)
   const [pool, setPool] = useState<TeamPool>(() => createPool())
   const [notice, setNotice] = useState<string | null>(session.notice)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const typing =
+        target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+      if (event.key === '/' && !typing) {
+        event.preventDefault()
+        searchRef.current?.focus()
+        return
+      }
+      if (event.key === 'Escape' && document.activeElement === searchRef.current) {
+        setQuery('')
+        searchRef.current?.blur()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     const onHash = () => {
@@ -261,12 +281,17 @@ function App() {
         <span className="pool-count">
           <strong>{available}</strong> champions draftable
         </span>
-        <button type="button" className="link" onClick={copyLink}>
-          Copy link
-        </button>
-        <button type="button" className="link" onClick={resetSeries}>
-          Reset series
-        </button>
+        <span className="series-links">
+          <button type="button" className="link" onClick={copyLink}>
+            Copy link
+          </button>
+          <span className="dot" aria-hidden="true">
+            ·
+          </span>
+          <button type="button" className="link" onClick={resetSeries}>
+            Reset series
+          </button>
+        </span>
       </div>
 
       <section className="board" aria-label="Draft board">
@@ -379,14 +404,21 @@ function App() {
       </details>
 
       <div className="controls">
-        <input
-          className="search"
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search champion…"
-          aria-label="Search champion"
-        />
+        <div className="search-wrap">
+          <input
+            ref={searchRef}
+            className="search"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search champion…"
+            aria-label="Search champion"
+            aria-keyshortcuts="/"
+          />
+          <kbd className="kbd" aria-hidden="true">
+            /
+          </kbd>
+        </div>
         <div className="tags" role="group" aria-label="Filter by class">
           <button
             type="button"

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { buildSummarySvg } from '../src/lib/summary'
+import { describe, expect, it, vi } from 'vitest'
+import { buildSummarySvg, formatSummaryTitle } from '../src/lib/summary'
 import type { Series } from '../src/lib/series'
 
 function makeSeries(gameCount: number, hardMode = false): Series {
@@ -13,6 +13,31 @@ function makeSeries(gameCount: number, hardMode = false): Series {
 }
 
 const names = (id: string) => id
+
+function stubTitleMeasurement(characterWidthRatio: number): void {
+  vi.stubGlobal('document', {
+    createElement: () => ({
+      getContext: () => {
+        let font = ''
+        return {
+          set font(value: string) {
+            font = value
+          },
+          measureText(text: string) {
+            const fontSize = Number(font.match(/(\d+)px/)?.[1] ?? 40)
+            return { width: Array.from(text).length * fontSize * characterWidthRatio }
+          },
+        }
+      },
+    }),
+  })
+}
+
+function renderedTitle(svg: string): { fontSize: number, text: string } {
+  const heading = svg.match(/<text x="48" y="76"[^>]*font-size="(\d+)"[^>]*>(.*?)<\/text>/)
+  if (!heading) throw new Error('Summary heading is missing')
+  return { fontSize: Number(heading[1]), text: heading[2] }
+}
 
 describe('buildSummarySvg', () => {
   it('draws the empty state and no game columns for a fresh series', () => {
@@ -121,6 +146,81 @@ describe('buildSummarySvg', () => {
     })
     expect(svg).toContain('<title>Worlds 2026 — Final</title>')
     expect(svg).toContain('>Worlds 2026 — Final<')
+  })
+
+  it('fits an 80-character rendered title within the canvas margins', () => {
+    const title = 'A'.repeat(80)
+    const averageCharacterWidth = 1579 / title.length / 40
+    stubTitleMeasurement(averageCharacterWidth)
+
+    try {
+      const svg = buildSummarySvg({ series: makeSeries(0), championName: names, title })
+      const heading = renderedTitle(svg)
+
+      expect(svg).toContain(`<title>${title}</title>`)
+      expect(heading.fontSize).toBe(28)
+      expect(averageCharacterWidth * Array.from(heading.text).length * heading.fontSize).toBeLessThanOrEqual(1104)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
+    [50, 40],
+    [58, 36],
+    [65, 32],
+    [75, 28],
+  ])('uses the %s-character title at %spx when it fits', (characterCount, fontSize) => {
+    stubTitleMeasurement(0.5)
+
+    try {
+      const title = 'A'.repeat(characterCount)
+      const heading = renderedTitle(buildSummarySvg({ series: makeSeries(0), championName: names, title }))
+
+      expect(heading.fontSize).toBe(fontSize)
+      expect(heading.text).toBe(title)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('truncates long titles by Unicode code point and escapes the rendered text', () => {
+    stubTitleMeasurement(1)
+
+    try {
+      const title = 'C9 & <FlyQuest> 😀 ' + 'A'.repeat(100)
+      const svg = buildSummarySvg({ series: makeSeries(0), championName: names, title })
+      const heading = renderedTitle(svg)
+
+      expect(heading.fontSize).toBe(28)
+      expect(heading.text).toContain('&amp; &lt;FlyQuest&gt; 😀')
+      expect(heading.text).toMatch(/…$/)
+      expect(Array.from(heading.text).filter((character) => character === '😀')).toHaveLength(1)
+      expect(svg).toContain('<title>C9 &amp; &lt;FlyQuest&gt; 😀 ' + 'A'.repeat(100) + '</title>')
+      expect(Array.from(heading.text.replace(/&amp;|&lt;|&gt;/g, 'x')).length * heading.fontSize).toBeLessThanOrEqual(1104)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('uses a conservative width estimate when canvas measurement is unavailable', () => {
+    vi.stubGlobal('document', undefined)
+
+    try {
+      const title = 'A'.repeat(100)
+      const heading = renderedTitle(buildSummarySvg({ series: makeSeries(0), championName: names, title }))
+
+      expect(heading.fontSize).toBe(28)
+      expect(heading.text).toMatch(/…$/)
+      expect(Array.from(heading.text).length * heading.fontSize).toBeLessThanOrEqual(1104)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('adds team names only when the series title does not already contain both', () => {
+    expect(formatSummaryTitle('C9 vs FlyQuest — playoffs', 'C9', 'FlyQuest')).toBe('C9 vs FlyQuest — playoffs')
+    expect(formatSummaryTitle('Playoffs Game 1', 'C9', 'FlyQuest')).toBe('Playoffs Game 1 (C9 vs FlyQuest)')
   })
 
   it('is a complete svg document and deterministic', () => {

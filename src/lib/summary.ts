@@ -26,6 +26,8 @@ const CHAMPION_SIZE = 14
 const LINE_HEIGHT = 18
 const DEFAULT_TITLE = 'Fearless Draft — series summary'
 const FONT_FAMILY = 'Helvetica Neue, Arial, sans-serif'
+const TITLE_FONT_SIZES = [40, 36, 32, 28] as const
+const TITLE_MAX_WIDTH = WIDTH - TITLE_X * 2
 
 /** Sides taken from the draft order, so a summary always matches the board. */
 const PICK_SIDES = DRAFT_ORDER.filter((step) => step.type === 'pick').map((step) => step.side)
@@ -42,6 +44,43 @@ function escapeXml(value: string): string {
 
 function truncateChampionName(name: string): string {
   return name.length > 16 ? `${name.slice(0, 15)}…` : name
+}
+
+function measureTitleWidth(title: string, fontSize: number): number {
+  if (typeof document !== 'undefined') {
+    const context = document.createElement('canvas').getContext('2d')
+    if (context) {
+      context.font = `700 ${fontSize}px ${FONT_FAMILY}`
+      return context.measureText(title).width
+    }
+  }
+
+  return Array.from(title).length * fontSize
+}
+
+function fitTitle(title: string): { text: string, fontSize: number } {
+  const fontSize = TITLE_FONT_SIZES.find((size) => measureTitleWidth(title, size) <= TITLE_MAX_WIDTH)
+  if (fontSize !== undefined) return { text: title, fontSize }
+
+  const characters = Array.from(title)
+  let low = 0
+  let high = characters.length
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2)
+    const candidate = `${characters.slice(0, middle).join('')}…`
+    if (measureTitleWidth(candidate, 28) <= TITLE_MAX_WIDTH) {
+      low = middle
+    } else {
+      high = middle - 1
+    }
+  }
+
+  return { text: `${characters.slice(0, low).join('')}…`, fontSize: 28 }
+}
+
+export function formatSummaryTitle(title: string, blueName: string, redName: string): string {
+  const alreadyIncludesTeams = blueName && redName && title.includes(blueName) && title.includes(redName)
+  return alreadyIncludesTeams ? title : `${title} (${blueName} vs ${redName})`
 }
 
 function championText(id: string, championName: (id: string) => string, prefix = ''): string {
@@ -164,6 +203,7 @@ function renderGameColumn(
 
 export function buildSummarySvg(input: SummaryInput): string {
   const title = input.title ?? DEFAULT_TITLE
+  const fittedTitle = fitTitle(title)
   const escapedTitle = escapeXml(title)
   const subtitle = `${pluralisedGames(input.series.games.length)} · Hard Fearless: ${input.series.hardMode ? 'on' : 'off'}`
   const width = columnWidth(input.series.games.length)
@@ -181,7 +221,7 @@ export function buildSummarySvg(input: SummaryInput): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img">`,
     `<title>${escapedTitle}</title>`,
     `<rect x="0" y="0" width="${WIDTH}" height="${HEIGHT}" fill="#0b0d10" stroke="#232a33" stroke-width="2"/>`,
-    textElement(TITLE_X, TITLE_Y, '#f2f4f7', 40, escapedTitle, { fontWeight: 700 }),
+    textElement(TITLE_X, TITLE_Y, '#f2f4f7', fittedTitle.fontSize, escapeXml(fittedTitle.text), { fontWeight: 700 }),
     textElement(TITLE_X, SUBTITLE_Y, '#8b95a3', 18, escapeXml(subtitle)),
     ...body,
     '</svg>',

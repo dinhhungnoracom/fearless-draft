@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import champions from './data/champions.json'
 import patch from './data/patch.json'
 import {
@@ -21,6 +21,17 @@ import {
   startGame,
   type Series,
 } from './lib/series'
+import {
+  ROLES,
+  createPool,
+  isOffPool,
+  parseChampionList,
+  playersFor,
+  roleForPick,
+  setPlayer,
+  type TeamPool,
+} from './lib/players'
+import { decodeSeries, encodeSeries, shareUrl } from './lib/share'
 import './App.css'
 
 export type Champion = {
@@ -38,12 +49,50 @@ const CDN = `https://ddragon.leagueoflegends.com/cdn/${patch.version}`
 
 const SIDE_LABEL: Record<Side, string> = { blue: 'Blue side', red: 'Red side' }
 
+type Session = { series: Series; draft: Draft; notice: string | null }
+
+function initialSession(): Session {
+  const loaded = decodeSeries(window.location.hash)
+  if (!loaded) {
+    return { series: createSeries(), draft: createDraft(), notice: null }
+  }
+  const count = loaded.games.length
+  return {
+    series: loaded,
+    draft: startGame(loaded),
+    notice: count
+      ? `Loaded a shared series with ${count} game${count > 1 ? 's' : ''}.`
+      : 'Loaded a shared series.',
+  }
+}
+
 function App() {
-  const [series, setSeries] = useState<Series>(() => createSeries())
-  const [draft, setDraft] = useState<Draft>(() => createDraft())
+  const [session] = useState<Session>(initialSession)
+  const [series, setSeries] = useState<Series>(session.series)
+  const [draft, setDraft] = useState<Draft>(session.draft)
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [pool, setPool] = useState<TeamPool>(() => createPool())
+  const [notice, setNotice] = useState<string | null>(session.notice)
+
+  useEffect(() => {
+    const onHash = () => {
+      const loaded = decodeSeries(window.location.hash)
+      if (!loaded) return
+      const count = loaded.games.length
+      setSeries(loaded)
+      setDraft(startGame(loaded))
+      setError(null)
+      setNotice(
+        count
+          ? `Loaded a shared series with ${count} game${count > 1 ? 's' : ''}.`
+          : 'Loaded a shared series.',
+      )
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
 
   const step = currentStep(draft)
   const counts = teamCounts(draft)
@@ -57,6 +106,38 @@ function App() {
   const finished = draftComplete(draft)
   const currentGame = gameNumber(series)
   const inProgress = draft.entries.length > 0
+
+  const warnings = useMemo(() => {
+    const out: string[] = []
+    for (const side of ['blue', 'red'] as const) {
+      const picks = draft.entries
+        .filter((e) => e.side === side && e.type === 'pick')
+        .map((e) => e.championId)
+      picks.forEach((championId, index) => {
+        const role = roleForPick(index)
+        if (!isOffPool(pool, side, role, championId)) return
+        const player = playersFor(pool, side)[ROLES.indexOf(role)]
+        const championName = BY_ID.get(championId)?.name ?? championId
+        out.push(
+          `${championName} is outside ${player.name || `the ${role}'s`} pool`,
+        )
+      })
+    }
+    return out
+  }, [draft.entries, pool])
+
+  function copyLink() {
+    const url = shareUrl(series, window.location.href)
+    window.location.hash = encodeSeries(series)
+    const done = () => setNotice('Link copied — it restores every game played so far.')
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url).then(done, () =>
+        setNotice('Copy blocked — the link is in the address bar.'),
+      )
+    } else {
+      setNotice('The link is in the address bar.')
+    }
+  }
 
   const tags = useMemo(() => {
     const c = new Map<string, number>()
@@ -121,6 +202,8 @@ function App() {
     setSeries(next)
     setDraft(startGame(next))
     setError(null)
+    setNotice(null)
+    window.history.replaceState(null, '', window.location.pathname)
   }
 
   return (
@@ -178,6 +261,9 @@ function App() {
         <span className="pool-count">
           <strong>{available}</strong> champions draftable
         </span>
+        <button type="button" className="link" onClick={copyLink}>
+          Copy link
+        </button>
         <button type="button" className="link" onClick={resetSeries}>
           Reset series
         </button>
@@ -245,6 +331,52 @@ function App() {
         )}
         {error && <span className="err">{error}</span>}
       </div>
+
+      {(warnings.length > 0 || notice) && (
+        <div className="notes">
+          {warnings.map((w) => (
+            <span key={w} className="warn">⚠ {w}</span>
+          ))}
+          {notice && <span className="notice">{notice}</span>}
+        </div>
+      )}
+
+      <details className="players">
+        <summary>
+          Line-ups · 10 players <span className="hint">pick order: top → support</span>
+        </summary>
+        <div className="pool-grid">
+          {(['blue', 'red'] as const).map((side) => (
+            <div key={side} className="pool-side">
+              <h3 className={`pool-title pool-title-${side}`}>{SIDE_LABEL[side]}</h3>
+              {playersFor(pool, side).map((p) => (
+                <div className="player-row" key={p.role}>
+                  <span className="role">{p.role}</span>
+                  <input
+                    value={p.name}
+                    placeholder="player"
+                    onChange={(e) =>
+                      setPool(setPlayer(pool, side, p.role, { name: e.target.value }))
+                    }
+                  />
+                  <input
+                    className="pool-input"
+                    value={p.champions.join(', ')}
+                    placeholder="champions they play"
+                    onChange={(e) =>
+                      setPool(
+                        setPlayer(pool, side, p.role, {
+                          champions: parseChampionList(e.target.value),
+                        }),
+                      )
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </details>
 
       <div className="controls">
         <input

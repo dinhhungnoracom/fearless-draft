@@ -32,6 +32,7 @@ import {
   type TeamPool,
 } from './lib/players'
 import { decodeSeries, encodeSeries, shareUrl } from './lib/share'
+import { buildSummarySvg } from './lib/summary'
 import './App.css'
 
 export type Champion = {
@@ -48,6 +49,15 @@ const ALL_IDS = CHAMPIONS.map((c) => c.id)
 const CDN = `https://ddragon.leagueoflegends.com/cdn/${patch.version}`
 
 const SIDE_LABEL: Record<Side, string> = { blue: 'Blue side', red: 'Red side' }
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 type Session = { series: Series; draft: Draft; notice: string | null }
 
@@ -145,6 +155,47 @@ function App() {
     }
     return out
   }, [draft.entries, pool])
+
+  function summarySvg() {
+    return buildSummarySvg({ series, championName: (id) => BY_ID.get(id)?.name ?? id })
+  }
+
+  async function exportPng() {
+    const svg = summarySvg()
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+    const image = new Image()
+    try {
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve()
+        image.onerror = () => reject(new Error('Could not rasterise the summary.'))
+        image.src = url
+      })
+      const canvas = document.createElement('canvas')
+      canvas.width = 1200
+      canvas.height = 630
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Canvas is unavailable in this browser.')
+      context.drawImage(image, 0, 0)
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/png'),
+      )
+      if (!blob) throw new Error('The PNG could not be encoded.')
+      downloadBlob(blob, `fearless-draft-${series.games.length}games.png`)
+      setNotice('PNG exported — series summary is in your downloads.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+
+  function exportSvg() {
+    downloadBlob(
+      new Blob([summarySvg()], { type: 'image/svg+xml' }),
+      `fearless-draft-${series.games.length}games.svg`,
+    )
+    setNotice('SVG exported — open it in any browser or design tool.')
+  }
 
   function copyLink() {
     const url = shareUrl(series, window.location.href)
@@ -284,6 +335,28 @@ function App() {
         <span className="series-links">
           <button type="button" className="link" onClick={copyLink}>
             Copy link
+          </button>
+          <span className="dot" aria-hidden="true">
+            ·
+          </span>
+          <button
+            type="button"
+            className="link"
+            onClick={exportPng}
+            disabled={series.games.length === 0}
+          >
+            Export PNG
+          </button>
+          <span className="dot" aria-hidden="true">
+            ·
+          </span>
+          <button
+            type="button"
+            className="link"
+            onClick={exportSvg}
+            disabled={series.games.length === 0}
+          >
+            SVG
           </button>
           <span className="dot" aria-hidden="true">
             ·

@@ -48,21 +48,32 @@ describe('buildSummarySvg', () => {
     expect(svg).toContain('>G2<')
   })
 
-  it('splits picks and bans by alternating side', () => {
+  it('splits picks by the real draft order, not by alternating index', () => {
+    // draft order: blue, red, red, blue, blue, red, red, blue, blue, red
+    const picks = ['b1', 'r1', 'r2', 'b2', 'b3', 'r3', 'r4', 'b4', 'b5', 'r5']
     const svg = buildSummarySvg({
-      series: {
-        hardMode: false,
-        games: [{ picks: ['bluePick', 'redPick', 'blue2', 'red2', 'b3', 'r3', 'b4', 'r4', 'b5', 'r5'], bans: [] as string[] }],
-      },
+      series: { hardMode: false, games: [{ picks, bans: [] as string[] }] },
       championName: names,
     })
     const blueBlockStart = svg.indexOf('>BLUE<')
     const redBlockStart = svg.indexOf('>RED<')
     expect(blueBlockStart).toBeGreaterThan(-1)
     expect(redBlockStart).toBeGreaterThan(blueBlockStart)
-    expect(svg.indexOf('>bluePick<')).toBeGreaterThan(blueBlockStart)
-    expect(svg.indexOf('>bluePick<')).toBeLessThan(redBlockStart)
-    expect(svg.indexOf('>redPick<')).toBeGreaterThan(redBlockStart)
+    for (const id of ['b1', 'b2', 'b3', 'b4', 'b5']) {
+      const at = svg.indexOf(`>${id}<`)
+      expect(at, `${id} under BLUE`).toBeGreaterThan(blueBlockStart)
+      expect(at, `${id} above RED`).toBeLessThan(redBlockStart)
+    }
+    for (const id of ['r1', 'r2', 'r3', 'r4', 'r5']) {
+      expect(svg.indexOf(`>${id}<`), `${id} under RED`).toBeGreaterThan(redBlockStart)
+    }
+  })
+
+  it('keeps every champion line inside the 630px canvas', () => {
+    const svg = buildSummarySvg({ series: makeSeries(5, true), championName: names })
+    const ys = [...svg.matchAll(/<text[^>]* y="(\d+)"[^>]*>/g)].map((m) => Number(m[1]))
+    expect(ys.length).toBeGreaterThan(40)
+    expect(Math.max(...ys)).toBeLessThanOrEqual(620)
   })
 
   it('prefixes ban lines with a cross', () => {

@@ -1,3 +1,4 @@
+import { DRAFT_ORDER } from './draft'
 import { MAX_GAMES, type Series } from './series'
 
 export type SummaryInput = {
@@ -13,13 +14,22 @@ const TITLE_Y = 76
 const SUBTITLE_Y = 108
 const COLUMN_START_X = 48
 const COLUMN_START_Y = 154
-const COLUMN_WIDTH = 220
 const COLUMN_GAP = 12
+const MIN_COLUMN_WIDTH = 200
+const MAX_COLUMN_WIDTH = 600
+const HEADING_TO_LABEL = 30
+const LABEL_GAP = 22
+const BLOCK_GAP = 18
+const SIDE_GAP = 34
 const BLOCK_LABEL_SIZE = 13
 const CHAMPION_SIZE = 14
-const LINE_HEIGHT = 20
+const LINE_HEIGHT = 18
 const DEFAULT_TITLE = 'Fearless Draft — series summary'
 const FONT_FAMILY = 'Helvetica Neue, Arial, sans-serif'
+
+/** Sides taken from the draft order, so a summary always matches the board. */
+const PICK_SIDES = DRAFT_ORDER.filter((step) => step.type === 'pick').map((step) => step.side)
+const BAN_SIDES = DRAFT_ORDER.filter((step) => step.type === 'ban').map((step) => step.side)
 
 function escapeXml(value: string): string {
   return value
@@ -38,12 +48,13 @@ function championText(id: string, championName: (id: string) => string, prefix =
   return escapeXml(`${prefix}${truncateChampionName(championName(id))}`)
 }
 
-function splitBySide(ids: string[]): { blue: string[], red: string[] } {
+export function splitBySide(ids: string[], sides: readonly ('blue' | 'red')[]): { blue: string[], red: string[] } {
   const blue: string[] = []
   const red: string[] = []
 
   ids.forEach((id, index) => {
-    if (index % 2 === 0) {
+    const side = sides[index] ?? (index % 2 === 0 ? 'blue' : 'red')
+    if (side === 'blue') {
       blue.push(id)
     } else {
       red.push(id)
@@ -93,45 +104,78 @@ function renderChampionLines(
   )
 }
 
+/** How far the cursor drops for a block of `count` lines. */
+function advance(count: number): number {
+  return Math.max(0, count - 1) * LINE_HEIGHT
+}
+
 function pluralisedGames(count: number): string {
   return `${count} ${count === 1 ? 'game' : 'games'}`
 }
 
+function columnWidth(gameCount: number): number {
+  const usable = WIDTH - COLUMN_START_X * 2
+  const width = (usable - (Math.max(gameCount, 1) - 1) * COLUMN_GAP) / Math.max(gameCount, 1)
+  return Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, Math.floor(width)))
+}
+
+function renderSideBlock(
+  out: string[],
+  label: 'BLUE' | 'RED',
+  picks: string[],
+  bans: string[],
+  championName: (id: string) => string,
+  x: number,
+  startY: number,
+  pickFill: string,
+): number {
+  out.push(textElement(x, startY, '#8b95a3', BLOCK_LABEL_SIZE, label, { letterSpacing: 1 }))
+  const picksTop = startY + LABEL_GAP
+  out.push(...renderChampionLines(picks, championName, x, picksTop, pickFill))
+  const bansTop = picksTop + advance(picks.length) + (picks.length && bans.length ? BLOCK_GAP : 0)
+  out.push(...renderChampionLines(bans, championName, x, bansTop, pickFill, '✕ '))
+  return bansTop + advance(bans.length) + SIDE_GAP
+}
+
 function renderGameColumn(
-  gameNumber: number,
+  gameIndex: number,
   game: Series['games'][number],
   championName: (id: string) => string,
+  width: number,
 ): string[] {
-  const x = COLUMN_START_X + (gameNumber - 1) * (COLUMN_WIDTH + COLUMN_GAP)
-  const picks = splitBySide(game.picks)
-  const bans = splitBySide(game.bans)
-  const redBlockY = COLUMN_START_Y + 258
-
-  return [
-    textElement(x, COLUMN_START_Y, '#f2f4f7', 20, `G${gameNumber}`),
-    textElement(x, COLUMN_START_Y + 34, '#8b95a3', BLOCK_LABEL_SIZE, 'BLUE', { letterSpacing: 1 }),
-    ...renderChampionLines(picks.blue, championName, x, COLUMN_START_Y + 60, '#9ec7f0'),
-    ...renderChampionLines(bans.blue, championName, x, COLUMN_START_Y + 60 + picks.blue.length * LINE_HEIGHT, '#9ec7f0', '✕ '),
-    `<line x1="${x}" y1="${redBlockY - 16}" x2="${x + COLUMN_WIDTH - 32}" y2="${redBlockY - 16}" stroke="#262a31" stroke-width="1"/>`,
-    textElement(x, redBlockY, '#8b95a3', BLOCK_LABEL_SIZE, 'RED', { letterSpacing: 1 }),
-    ...renderChampionLines(picks.red, championName, x, redBlockY + 26, '#f0a6b4'),
-    ...renderChampionLines(bans.red, championName, x, redBlockY + 26 + picks.red.length * LINE_HEIGHT, '#f0a6b4', '✕ '),
+  const x = COLUMN_START_X + gameIndex * (width + COLUMN_GAP)
+  const picks = splitBySide(game.picks, PICK_SIDES)
+  const bans = splitBySide(game.bans, BAN_SIDES)
+  const out: string[] = [
+    textElement(x, COLUMN_START_Y, '#f2f4f7', 20, `G${gameIndex + 1}`),
   ]
+
+  const blueEnd = renderSideBlock(
+    out, 'BLUE', picks.blue, bans.blue, championName, x, COLUMN_START_Y + HEADING_TO_LABEL, '#9ec7f0',
+  )
+  const dividerY = blueEnd - SIDE_GAP / 2
+  out.push(
+    `<line x1="${x}" y1="${dividerY}" x2="${x + width - 24}" y2="${dividerY}" stroke="#262a31" stroke-width="1"/>`,
+  )
+  renderSideBlock(out, 'RED', picks.red, bans.red, championName, x, blueEnd, '#f0a6b4')
+
+  return out
 }
 
 export function buildSummarySvg(input: SummaryInput): string {
   const title = input.title ?? DEFAULT_TITLE
   const escapedTitle = escapeXml(title)
   const subtitle = `${pluralisedGames(input.series.games.length)} · Hard Fearless: ${input.series.hardMode ? 'on' : 'off'}`
+  const width = columnWidth(input.series.games.length)
   const body = input.series.games.length === 0
     ? [
-        textElement(600, 320, '#8b95a3', 22, 'No games recorded yet', {
+        textElement(WIDTH / 2, 320, '#8b95a3', 22, 'No games recorded yet', {
           textAnchor: 'middle',
         }),
       ]
     : input.series.games
         .slice(0, MAX_GAMES)
-        .flatMap((game, index) => renderGameColumn(index + 1, game, input.championName))
+        .flatMap((game, index) => renderGameColumn(index, game, input.championName, width))
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img">`,

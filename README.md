@@ -2,7 +2,20 @@
 
 Fearless Draft is a League of Legends fearless draft board built for the Cloud9 x JetBrains "Sky's The Limit" 2026 hackathon, Category 2 (Modular Draft Organizer).
 
-Live demo: https://fearless-draft-c9.vercel.app/
+**Live demo:** https://fearless-draft-c9.vercel.app/
+
+![Fearless Draft board after game 2: blue and red pick and ban slots filled, 20 champions locked from game 1, and a warning that Nocturne is outside Blaber's pool](./docs/assets/draft-board.png)
+
+Drafting game 2 of a Hard Fearless series — earlier picks are crossed out in the champion grid, and a pick outside a player's pool is flagged instead of blocked:
+
+![Recording game 2: picks and bans filling the board while locked champions grey out and the off-pool warning appears](./docs/assets/demo.gif)
+
+<details>
+<summary>Preview the exported 1200×630 coach summary card</summary>
+
+![Coach summary card: every pick and ban for both teams, per game, in a 1200×630 PNG](./docs/assets/summary-card.png)
+
+</details>
 
 ## What it does
 

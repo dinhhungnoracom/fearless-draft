@@ -2,7 +2,7 @@
 
 Fearless Draft is a League of Legends fearless draft board built for the Cloud9 x JetBrains "Sky's The Limit" 2026 hackathon, Category 2 (Modular Draft Organizer).
 
-Live demo: https://fearless-draft-nine.vercel.app
+Live demo: https://fearless-draft-c9.vercel.app/
 
 ## What it does
 

@@ -8,16 +8,20 @@ Built for the **Cloud9 × JetBrains "Sky's The Limit" 2026** hackathon, Category
 
 ## Status
 
-Day 1 of the sprint: champion pool from Riot Data Dragon **16.23.1** (173 champions),
-class filters and name search. Draft state machine, fearless lockout, series
-history, player pools, share links and PNG export come next — see
-[`../ke-hoach-7-ngay.md`](../ke-hoach-7-ngay.md).
+Day 2 of the sprint. The draft core works: the standard 20-step competitive
+order (6 bans, 6 picks, 4 bans, 4 picks), click a champion to apply the current
+action, undo one step or reset the whole draft. 10 unit tests cover the order,
+turn assignment, duplicate and lockout refusals, undo and series lockout.
+
+Next: fearless lockout across a BO3/BO5 series, player pools, share links and
+PNG export — see [`../ke-hoach-7-ngay.md`](../ke-hoach-7-ngay.md).
 
 ## Run
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173
+npm test         # vitest, 10 tests on the draft state machine
 npm run build    # type-check + production build
 npm run preview  # serve the build on :4173
 ```

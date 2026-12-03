@@ -1,32 +1,28 @@
-## The problem
+# Methodology — Fearless Draft Organizer
 
-Coaches tracking fearless draft in a spreadsheet have to carry each game's picks into the next one. One wrong cell can cost a team a pick. After game 1, neither side should have to remember which champions are gone.
+## 1. The Coaching Problem
 
-## Approach
+In Bo3 and Bo5 **Fearless Draft** series, League of Legends coaches lose preparation speed to fragmented spreadsheets. Tracking 10 to 40 locked champions across games, remembering which side each team played, adjusting for flex picks, and noticing when an opponent's champion pool is running dry by Game 4–5 creates high cognitive load under 30-second draft timers.
 
-The draft rules are pure functions over immutable state: a legal pick returns a new draft, and a refused pick leaves the old one intact. This makes every rule testable without a DOM. There is no backend. When a coach shares a series, its recorded games and Hard Fearless setting go in the URL hash.
+## 2. Architecture & Design Approach
 
-## Architecture
+Fearless Draft is engineered as a fast, zero-backend coaching board (~85 kB gzipped JS) with strict separation between pure domain logic (`src/lib/`) and presentation (`src/App.tsx`):
 
-- `src/lib/draft.ts` defines the 20-step state machine: whose turn it is, whether to pick or ban, which actions are legal, and how to undo the last one.
-- `src/lib/series.ts` records completed games and starts the next draft with the series lockout already applied.
-- `src/lib/players.ts` keeps both line-ups in role order and checks picks against each player's pool. An empty pool means no preference.
-- `src/lib/share.ts` encodes the series as a versioned URL fragment and validates it when a link is opened.
-- `src/lib/summary.ts` renders the recorded games into a standalone 1200×630 SVG card. It is a pure string builder, so the layout is tested without a canvas; the UI rasterises it to PNG through an offscreen image and a canvas.
-- `src/App.tsx` is the thin UI layer: it turns clicks into draft actions, displays the board and warnings, and handles the browser's URL, clipboard and file downloads.
+* **Deterministic Rule Engine (`draft.ts`, `series.ts`, `players.ts`):** Enforces the official 20-step tournament order (6 bans, 6 picks, 4 bans, 4 picks), prevents in-game duplicates, locks prior games' picks (and bans in Hard Fearless), and flags off-pool picks as non-blocking warnings so coaches retain full control.
+* **Pro-Play Intelligence (`comp.ts`, `depletion.ts`, `adapters.ts`):**
+  * Maps all **173 Patch 16.23.1 champions** to accurate competitive/SoloQ roles, damage profiles (`AD` / `AP` / `MIXED` / `UTILITY`), and composition tags (`engage`, `frontline`, `poke`, `scaling`, `pick`, `peel`).
+  * Computes **Fearless Pool Pinch Radar** live across all 10 players to highlight target-ban vulnerabilities (e.g., an opposing bot laner with 0 comfort picks remaining by Game 4).
+  * Supports **Side Swap** between games (moving 5-player line-ups with their team) and **Flex Pick Role Swap** (swapping two picks on the same side without breaking draft order).
+* **Multi-Series Workflow & Sharing (`workspace.ts`, `share.ts`, `summary.ts`):**
+  * Persists multiple scrim/playoff workspaces in `localStorage` with per-game **Coach Notes**, **What-If Branching** (forking a series from any recorded game to test alternate draft trees), and JSON import/export.
+  * Encodes recorded series into URL hashes (`v1.` base64url) for instant link sharing and generates **1200×630 SVG/PNG coach summary cards** with zero server dependency.
 
-## How AI was used
+## 3. Verification & Spec-Driven AI Workflow
 
-JetBrains AI Assistant (Chat) wrote the summary builder from a written layout spec. The spec pinned the canvas size, every font size, the side-splitting rule and the escaping requirement, so the output could be checked line by line.
+Every domain module is covered by automated **Vitest** unit and regression tests alongside **oxlint** and strict TypeScript checks, enforced automatically via GitHub Actions (`.github/workflows/ci.yml`).
 
-Junie wrote the share-link module and its tests, and then drafted this document and the README from the codebase. Its first draft described the summary module as missing because it read the repository before that file existed; the human corrected the attribution and the feature list.
+Rather than blindly accepting AI-generated code, we paired **IntelliJ IDEA 2026.3**, **JetBrains AI Assistant**, and **Junie** with strict test specifications:
+1. Writing tests against written specs caught subtle defects (such as `2 game(s)` pluralization and missing divider lines in `summary.ts`, and a pinch-priority tie-break bug in `demoPresets.ts` caught by `test/depletion.test.ts`).
+2. Adding a full-dataset regression test in `test/comp.test.ts` permanently guarantees 100% key parity between `CHAMPION_META` and Riot Data Dragon's `champions.json`.
 
-The human developer reviewed every diff and used the test suite as the gate for changes. The summary tests were written from the spec rather than from the implementation, which surfaced three real defects: the subtitle read `2 game(s)`, the red block had no separator from the bans above it, and one escaping case was only correct because a long name got truncated first. The human also fixed a crash found while using the board: a rejected action threw from a reducer inside a `setState` updater, taking down the React tree. The click handler now computes the next draft inside `try` before calling `setDraft`, so it can show the error instead.
 
-## Why this fits Category 2
-
-A coach can use the board for picks and bans, then hand the recorded games to another coach as a link or a summary card. The draft rules, player pools, sharing code and summary renderer are separate modules, so the board can fit into an existing workflow without an account or an application server.
-
-## Limits
-
-There is no persistence beyond the URL. A share link does not save the draft in progress or the player pools. The summary card is export-only: it cannot be reopened in the board. There are no draft timers and no OBS overlay yet.

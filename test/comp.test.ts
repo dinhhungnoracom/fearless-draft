@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeTeamComp, isFlexChampion, matchesRoleFilter } from '../src/lib/comp';
+import champions from '../src/data/champions.json';
+import { analyzeTeamComp, CHAMPION_META, isFlexChampion, matchesRoleFilter } from '../src/lib/comp';
 
 describe('comp analyzer', () => {
   it('flags heavy AD and missing frontline on fragile AD teams', () => {
@@ -25,5 +26,43 @@ describe('comp analyzer', () => {
     expect(matchesRoleFilter('Jayce', 'TOP')).toBe(true);
     expect(matchesRoleFilter('Jayce', 'MID')).toBe(true);
     expect(matchesRoleFilter('Jayce', 'SUP')).toBe(false);
+  });
+
+  it('has valid metadata for every Data Dragon champion and no extra IDs', () => {
+    const championIds = champions.map(({ id }) => id);
+    const validRoles = ['TOP', 'JGL', 'MID', 'BOT', 'SUP'];
+
+    for (const id of championIds) {
+      expect(CHAMPION_META[id]?.roles.length, `${id} should have at least one role`).toBeGreaterThan(0);
+      expect(CHAMPION_META[id]?.roles.every((role) => validRoles.includes(role))).toBe(true);
+    }
+
+    expect(Object.keys(CHAMPION_META).sort()).toEqual([...championIds].sort());
+  });
+
+  it('only matches support for supported champions and keeps unknown IDs out of role filters', () => {
+    for (const id of ['Akshan', 'Garen', 'Fizz', 'Darius', 'MasterYi', 'Leblanc', 'Locke']) {
+      expect(matchesRoleFilter(id, 'SUP'), `${id} should not match SUP`).toBe(false);
+    }
+
+    for (const id of ['Thresh', 'Lulu', 'Janna', 'Braum', 'Alistar', 'Mel']) {
+      expect(matchesRoleFilter(id, 'SUP'), `${id} should match SUP`).toBe(true);
+    }
+
+    expect(matchesRoleFilter('Yunara', 'BOT')).toBe(true);
+    expect(matchesRoleFilter('Zaahen', 'TOP')).toBe(true);
+    expect(matchesRoleFilter('Locke', 'MID')).toBe(true);
+    expect(matchesRoleFilter('unknown-champion', 'SUP')).toBe(false);
+    expect(matchesRoleFilter('unknown-champion', 'ALL')).toBe(true);
+  });
+
+  it('keeps the requested recent champion metadata', () => {
+    expect(CHAMPION_META.Smolder).toEqual({ roles: ['BOT', 'MID', 'TOP'], damage: 'MIXED', tags: ['scaling', 'poke'] });
+    expect(CHAMPION_META.Aurora).toEqual({ roles: ['MID', 'TOP'], damage: 'AP', tags: ['engage', 'pick'] });
+    expect(CHAMPION_META.Ambessa).toEqual({ roles: ['TOP', 'JGL'], damage: 'AD', tags: ['engage', 'scaling'] });
+    expect(CHAMPION_META.Mel).toEqual({ roles: ['MID', 'SUP'], damage: 'AP', tags: ['poke', 'peel'] });
+    expect(CHAMPION_META.Yunara).toEqual({ roles: ['BOT'], damage: 'AD', tags: ['scaling'] });
+    expect(CHAMPION_META.Zaahen).toEqual({ roles: ['TOP', 'JGL'], damage: 'AD', tags: ['frontline', 'scaling'] });
+    expect(CHAMPION_META.Locke).toEqual({ roles: ['MID'], damage: 'AP', tags: ['pick'] });
   });
 });

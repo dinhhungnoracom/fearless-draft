@@ -6,6 +6,9 @@ Fearless Draft is a League of Legends fearless draft board built for the Cloud9 
 
 **Live demo:** https://fearless-draft-c9.vercel.app/
 
+**AI workflow story:** [How this project was built with IntelliJ IDEA, JetBrains AI Assistant and Junie](./docs/AI_WORKFLOW_STORY.md)
+
+
 ![Cloud9 vs Team Liquid game 4 draft board with AD/AP comp bars, side swap, flex role tags, and coaching controls](./docs/assets/draft-board.png)
 
 The Fearless Pool Pinch Radar highlights depleted player pools alongside role and pool filters and champion lock-origin and flex badges:
@@ -84,6 +87,10 @@ Vite, React 19, TypeScript, Vitest, and oxlint. The board uses plain CSS and Rea
 - IntelliJ IDEA 2026.3. The `.idea/` directory is committed on purpose as evidence of the project setup.
 - JetBrains AI Assistant (Chat) wrote `src/lib/summary.ts` from a written layout spec, including the SVG text escaping and the five-column cap.
 - Junie wrote `src/lib/share.ts` and `test/share.test.ts`, then drafted this README and `methodology.md` from the codebase. It also fixed a Vitest tie-breaking failure in `src/data/demoPresets.ts` against `test/depletion.test.ts` without weakening the assertion, mapped all 173 Patch 16.23.1 champions with regression tests in `src/lib/comp.ts` and `test/comp.test.ts`, and integrated the brand logo and favicon in `src/App.css` and `index.html`.
+-  In two further scoped turns it fixed a CSS selector collision that printed the role label on top of each picked
+   champion's name, and made the exported 1200×630 summary card fit its own heading; both are documented with
+   before/after evidence in `docs/AI_WORKFLOW_STORY.md`.
+
 - The human developer wrote `src/lib/draft.ts`, `src/lib/series.ts`, `src/lib/players.ts`, and the core UI code, and reviewed every generated diff before committing it. The summary module's tests were written against the spec, not against the implementation, which is how the `2 game(s)` wording and the missing separator line were caught.
 
 ## Licence
